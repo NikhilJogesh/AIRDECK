@@ -6,3 +6,13 @@ backend/cache
 *.tsbuildinfo
 .env.local
 frontend/public/vision
+backend/storage/
+ml/datasets/
+*.csv
+*.wav
+*.mp3
+*.onnx
+.pytest_cache/
+
+ml/metrics.json
+ml/confusion_matrix.png

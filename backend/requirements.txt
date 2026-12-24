@@ -8,3 +8,7 @@ torchaudio==2.5.1
 soundfile
 numpy<2
 httpx
+
+SQLAlchemy>=2,<3
+mutagen
+pytest

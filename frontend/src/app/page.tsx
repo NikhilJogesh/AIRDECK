@@ -30,7 +30,17 @@ export default function Page() {
   return (
     <main className="flex h-screen w-screen overflow-hidden">
       <WebcamStage tracker={t} video={video} />
-      <ControlDeck tracker={t} deck={audio.current} init={init} />
+      <ControlDeck
+        retry={() => {
+          t.apply([], performance.now(), audio.current ?? undefined);
+          t.stop();
+          t.dead = false;
+          void t.run(video.current!, audio.current!);
+        }}
+        tracker={t}
+        deck={audio.current}
+        init={init}
+      />
       <RibbonCanvas tracker={t} deck={audio.current ?? undefined} />
     </main>
   );

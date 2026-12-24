@@ -10,8 +10,15 @@ async function init() {
     numHands: 2,
   });
   let predict = await classifier();
-  self.onmessage = async ({ data: { frame, t } }) => {
+  if (predict)
     try {
+      await predict(Array(63).fill(0));
+    } catch {
+      predict = null;
+    }
+  self.onmessage = async ({ data: { frame, t, model } }) => {
+    try {
+      const allow = model !== "Heuristic";
       const start = performance.now();
       const result = tracker.detectForVideo(frame, t);
       const end = performance.now();
@@ -19,7 +26,7 @@ async function init() {
       for (const [i, p] of result.landmarks.entries()) {
         const features = normalize(p);
         let guess = heuristic(features);
-        if (predict)
+        if (allow && predict)
           try {
             guess = await predict(features);
           } catch {
@@ -36,8 +43,8 @@ async function init() {
       self.postMessage({
         hands,
         vision: end - start,
-        ms: predict ? performance.now() - end : 0,
-        mode: predict ? "ONNX" : "HEURISTIC",
+        ms: allow && predict && hands.length ? performance.now() - end : 0,
+        mode: allow && predict ? "ONNX" : "HEURISTIC",
       });
     } catch (e) {
       self.postMessage({ error: String(e) });

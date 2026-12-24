@@ -1,5 +1,9 @@
 export const stems = ["vocals", "drums", "bass", "other"] as const;
-type Meta = { beats?: number[]; bpm?: number; stems?: Record<string, string> };
+export type Meta = {
+  beats?: number[];
+  bpm?: number;
+  stems?: Record<string, string>;
+};
 export function bounds(
   beats: number[],
   bars: number,
@@ -50,6 +54,32 @@ function synth(ctx: AudioContext) {
 }
 export class Deck {
   ctx = new AudioContext();
+  volume = this.ctx.createGain();
+  master = this.ctx.createDynamicsCompressor();
+  cutoff = 0.5;
+  space = 0;
+  muted = stems.map(() => false);
+  isolated = stems.map(() => false);
+  fadeEnd = 0;
+  fadeStart = 0;
+  outgoing: AudioBufferSourceNode[] = [];
+  envelopes: GainNode[] = [];
+  levels = stems.map(() => ({ rms: 0, peak: 0, line: "" }));
+  transition() {
+    return Math.max(0, this.fadeEnd - this.ctx.currentTime);
+  }
+  finishFade() {
+    this.outgoing.forEach((s) => {
+      s.stop();
+      s.disconnect();
+    });
+    this.outgoing = [];
+    this.envelopes.forEach((g) => {
+      g.gain.cancelScheduledValues(0);
+      g.gain.value = 1;
+    });
+    this.fadeEnd = 0;
+  }
   filter = this.ctx.createBiquadFilter();
   wet = this.ctx.createGain();
   dry = this.ctx.createGain();
@@ -86,14 +116,18 @@ export class Deck {
       m.fftSize = 512;
       m.connect(this.filter);
     });
-    const master = c.createDynamicsCompressor();
+    const master = this.volume;
+    this.master.threshold.value = -2;
+    this.master.knee.value = 0;
+    this.master.ratio.value = 20;
+    this.master.attack.value = 0.002;
     this.filter.connect(this.dry).connect(master);
     this.filter.connect(reverb).connect(this.wet).connect(master);
-    master.connect(c.destination);
+    master.connect(this.master).connect(c.destination);
     this.wet.gain.value = 0;
     this.filter.frequency.value = 20000;
   }
-  async load(base = "/demo-tracks", meta?: Meta) {
+  async prepare(base = "/demo-tracks", meta?: Meta) {
     let data: AudioBuffer[],
       name = "Split demo";
     try {
@@ -123,19 +157,72 @@ export class Deck {
       data = synth(this.ctx);
       name = "Pulse 120";
     }
-    this.pause();
-    this.buffers = data;
+    return { data, meta, name };
+  }
+  activate(
+    prepared: Awaited<ReturnType<Deck["prepare"]>>,
+    seconds: number,
+    run: boolean,
+  ) {
+    const { data, meta } = prepared;
+    this.finishFade();
+    const remaining = this.range ? Infinity : this.duration - this.position();
+    const fade =
+      this.playing && run
+        ? Math.max(
+            0,
+            Math.min(
+              seconds,
+              remaining - 0.03,
+              ...data.map((b) => b.duration / 2),
+            ),
+          )
+        : 0;
+    const at = this.ctx.currentTime + 0.025;
+    if (fade > 0.01) {
+      this.outgoing = this.sources;
+      this.outgoing.forEach((s, i) => {
+        const g = this.envelopes[i];
+        g.disconnect();
+        const frozen = this.ctx.createGain();
+        frozen.gain.value = this.nodes[i].gain.value;
+        g.connect(frozen).connect(this.filter);
+        g.gain.setValueCurveAtTime(curve(false), at, fade);
+        s.stop(at + fade);
+        s.onended = () => {
+          s.disconnect();
+          g.disconnect();
+          frozen.disconnect();
+          this.outgoing = this.outgoing.filter((q) => q !== s);
+        };
+      });
+      this.fadeEnd = at + fade;
+      this.fadeStart = at;
+    } else this.pause();
+    this.playing = false;
+    this.sources = [];
     this.offset = 0;
+    this.range = null;
+    this.loop = 0;
+    this.buffers = data;
     this.duration = Math.min(...data.map((b) => b.duration));
-    this.bpm = meta?.bpm || 120;
-    this.beats = meta?.beats?.length
-      ? meta.beats
-      : Array.from(
-          { length: Math.ceil((this.duration * this.bpm) / 60) },
-          (_, i) => (i * 60) / this.bpm,
-        );
-    this.reset();
-    return name;
+    this.bpm = meta?.bpm ?? 120;
+    this.beats =
+      meta?.beats ??
+      Array.from(
+        { length: Math.ceil((this.duration * this.bpm) / 60) },
+        (_, i) => (i * 60) / this.bpm,
+      );
+    this.resetMix();
+    if (run) this.play(at, fade);
+  }
+  seek(v: number) {
+    const playing = this.playing;
+    this.pause();
+    this.range = null;
+    this.loop = 0;
+    this.offset = Math.max(0, Math.min(this.duration - 0.001, v));
+    if (playing) this.play();
   }
   position() {
     let p =
@@ -144,17 +231,22 @@ export class Deck {
     if (this.range && p >= this.range[1])
       p =
         this.range[0] + ((p - this.range[0]) % (this.range[1] - this.range[0]));
-    return p % (this.duration || 1);
+    return Math.min(p, this.duration);
   }
-  play() {
+  play(at = this.ctx.currentTime + 0.025, fade = 0) {
     if (!this.duration || this.playing) return;
     void this.ctx.resume();
-    this.start = this.ctx.currentTime + 0.025;
+    this.start = at;
+    if (this.offset >= this.duration) this.offset = 0;
+    this.envelopes = [];
     this.sources = this.buffers.map((b, i) => {
       const s = this.ctx.createBufferSource();
       s.buffer = b;
-      s.connect(this.nodes[i]);
-      s.loop = true;
+      const g = this.ctx.createGain();
+      this.envelopes.push(g);
+      s.connect(g).connect(this.nodes[i]);
+      if (fade > 0.01) g.gain.setValueCurveAtTime(curve(true), at, fade);
+      s.loop = !!this.range;
       s.loopStart = this.range?.[0] ?? 0;
       s.loopEnd = this.range?.[1] ?? this.duration;
       s.start(this.start, this.offset);
@@ -163,12 +255,15 @@ export class Deck {
     this.playing = true;
   }
   pause() {
+    this.finishFade();
     this.offset = this.position();
     this.sources.forEach((s) => {
       s.stop();
       s.disconnect();
     });
     this.sources = [];
+    this.envelopes.forEach((g) => g.disconnect());
+    this.envelopes = [];
     this.playing = false;
   }
   toggle(n: number) {
@@ -186,6 +281,7 @@ export class Deck {
       if (running) this.play();
     } else
       this.sources.forEach((s) => {
+        s.loop = !!range;
         s.loopStart = range?.[0] ?? 0;
         s.loopEnd = range?.[1] ?? this.duration;
       });
@@ -193,13 +289,18 @@ export class Deck {
   mix() {
     this.nodes.forEach((node, i) =>
       node.gain.setTargetAtTime(
-        this.mute && i === 1 ? 0 : this.gains[i] * (this.solo && i ? 0.15 : 1),
+        this.muted[i] ||
+          (this.isolated.some(Boolean) && !this.isolated[i]) ||
+          (this.mute && i === 1)
+          ? 0
+          : this.gains[i] * (this.solo && i ? 0.15 : 1),
         this.ctx.currentTime,
         0.006,
       ),
     );
   }
   sweep(v: number) {
+    this.cutoff = v;
     this.filter.type = v > 0.5 ? "highpass" : "lowpass";
     this.filter.frequency.setTargetAtTime(
       v > 0.5 ? 20 * 500 ** (2 * v - 1) : 90 * 222 ** (2 * v),
@@ -208,15 +309,28 @@ export class Deck {
     );
   }
   verb(v: number) {
+    this.space = v;
     this.wet.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
     this.dry.gain.setTargetAtTime(1 - v, this.ctx.currentTime, 0.01);
   }
-  reset() {
+  resetMix() {
+    this.muted.fill(false);
+    this.isolated.fill(false);
     this.toggle(0);
     this.solo = this.mute = false;
     this.gains.fill(1);
     this.mix();
+  }
+  reset() {
+    this.resetMix();
+    this.volume.gain.value = 1;
     this.verb(0);
     this.sweep(0.5);
   }
+}
+
+export function curve(incoming: boolean) {
+  return Float32Array.from({ length: 129 }, (_, i) =>
+    Math.sin(((incoming ? i : 128 - i) * Math.PI) / 256),
+  );
 }

@@ -36,21 +36,40 @@ export default function RibbonCanvas({
         deck?.meters[i].getFloatTimeDomainData(samples);
         const amp = Math.sqrt(samples.reduce((a, b) => a + b * b, 0) / 512);
         const gain = deck?.nodes[i].gain.value ?? 1;
+        const moving =
+          tracker.motion &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (deck) {
+          const peak = samples.reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+          deck.levels[i] = {
+            rms: amp,
+            peak: Math.max(peak, deck.levels[i].peak * 0.94),
+            line: Array.from(
+              { length: 64 },
+              (_, j) => j + "," + (8 - 8 * samples[j * 8]),
+            ).join(" "),
+          };
+        }
         g.beginPath();
         for (const sign of [1, -1])
           for (let j = 0; j <= 320; j++) {
             const x = sign === 1 ? j / 320 : 1 - j / 320,
-              f = t * 0.00055 + i * 1.65;
+              f = (moving ? t : 0) * 0.00055 + i * 1.65;
             const envelope =
               x < 0.5 ? 0.052 + 0.095 * Math.sin(Math.PI * x * 2) ** 2 : 0.052;
             const y =
               0.49 +
+              (moving
+                ? samples[Math.floor(x * 511)] * [0.04, 0.11, 0.03, 0.06][i]
+                : 0) +
               envelope *
                 (0.67 * Math.sin(13 * x + f) + 0.27 * Math.sin(25 * x - f)) +
               (i - 1.5) * 0.011 +
               Math.min(0.024, amp * 0.06) * Math.sin(x * 80 + f);
             const width =
-              (0.005 + 0.012 * gain + 0.04 * amp) *
+              (gain < 0.01
+                ? 0.0007
+                : 0.004 + 0.012 * gain + [0.04, 0.07, 0.09, 0.035][i] * amp) *
               (1 + 0.55 * Math.sin(17 * x - f)) *
               (1 + 0.55 * Math.max(0, Math.min(1, (0.5 - x) * 6)));
             g.lineTo(w * x, h * (y + sign * width));

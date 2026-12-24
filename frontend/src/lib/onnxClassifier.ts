@@ -62,12 +62,18 @@ export async function classifier() {
           [1, 63],
         ),
       });
-      const a = Array.from(out[net.outputNames[0]].data as Float32Array),
+      const a = Array.from(
+          out[net.outputNames[net.outputNames.length - 1]].data as Float32Array,
+        ),
         max = Math.max(...a);
       if (a.length !== 7 || !Number.isFinite(max)) throw Error();
+      const sum = a.reduce((s, v) => s + Math.exp(v - max), 0);
+      const probabilities =
+        net.outputNames.length > 1 ? a : a.map((v) => Math.exp(v - max) / sum);
       return {
+        probabilities,
         label: labels[a.indexOf(max)],
-        confidence: 1 / a.reduce((s, v) => s + Math.exp(v - max), 0),
+        confidence: probabilities[a.indexOf(max)],
       };
     };
   } catch {

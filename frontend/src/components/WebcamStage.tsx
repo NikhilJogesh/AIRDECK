@@ -47,7 +47,11 @@ export default function WebcamStage({
             for (const j of chain) {
               const p = hand.p[j];
               g.lineTo(
-                w / 2 + (0.5 - p.x) * v.videoWidth * scale,
+                w / 2 +
+                  (tracker.mirror ? 1 : -1) *
+                    (0.5 - p.x) *
+                    v.videoWidth *
+                    scale,
                 h / 2 + (p.y - 0.5) * v.videoHeight * scale,
               );
             }
@@ -61,7 +65,12 @@ export default function WebcamStage({
   }, [tracker, video]);
   return (
     <section className="stage">
-      <video muted playsInline ref={video} />
+      <video
+        style={{ transform: tracker.mirror ? "scaleX(-1)" : "none" }}
+        muted
+        playsInline
+        ref={video}
+      />
       {!tracker.camera && (
         <div className="disc">
           <div>
@@ -72,11 +81,30 @@ export default function WebcamStage({
         </div>
       )}
       <canvas ref={ref} />
+      {tracker.status === "LIVE" && !tracker.hands.length && (
+        <span className="aim">[ Show a hand ]</span>
+      )}
       <div className="topline">
         <span>● {tracker.status}</span>
-        <span>CAM 01 &nbsp; [ MIRROR ]</span>
+        <span>CAM 01 · {tracker.mirror ? "MIRROR" : "DIRECT"}</span>
       </div>
-      <h1>AIRDECK</h1>
+      <h1 className={tracker.camera ? "smallLogo" : ""}>AIRDECK</h1>
+      {tracker.hands.map((h, i) => (
+        <span
+          key={i}
+          className="tag"
+          style={{
+            left:
+              Math.min(
+                75,
+                Math.max(5, 100 * (tracker.mirror ? 1 - h.p[0].x : h.p[0].x)),
+              ) + "%",
+            top: Math.min(85, 100 * h.p[0].y) + "%",
+          }}
+        >
+          {h.label}
+        </span>
+      ))}
       <div className="footer">
         <span>✳ &nbsp; GESTURE MIXER</span>
         <a href={tracker.sample ? "/" : "/collect"}>

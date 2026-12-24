@@ -4,3 +4,4 @@ onnx
 onnxruntime
 matplotlib
 numpy<2
+skl2onnx
