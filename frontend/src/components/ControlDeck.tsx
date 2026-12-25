@@ -1,3 +1,4 @@
+import { standalone, basePath } from "../lib/mode";
 import { useEffect, useState } from "react";
 import { Deck, stems } from "../lib/audioEngine";
 import type { Tracker } from "../lib/handTracker";
@@ -28,11 +29,12 @@ export default function ControlDeck({
   }, [panel]);
   const q = p.q;
   function open(name: string) {
+    if (panel === "Guide") localStorage.setItem("airdeck-welcome", "1");
     show(name);
     window.history.replaceState(
       null,
       "",
-      name === "Engineering" ? "/engineering" : "/",
+      basePath + (name === "Engineering" ? "/engineering/" : "/"),
     );
   }
   function full() {
@@ -41,9 +43,20 @@ export default function ControlDeck({
   }
   useEffect(() => {
     void p.store.persist.rehydrate();
-    if (location.pathname === "/engineering") show("Engineering");
+    if (location.pathname.replace(/\/$/, "") === basePath + "/engineering")
+      show("Engineering");
     void p.refresh();
-    const timer = setInterval(() => void p.refresh(), 3500);
+    const timer = standalone
+      ? undefined
+      : setInterval(() => void p.refresh(), 3500);
+    const guide = () => show("Guide");
+    window.addEventListener("guide", guide);
+    if (
+      standalone &&
+      !localStorage.getItem("airdeck-welcome") &&
+      !location.pathname.includes("engineering")
+    )
+      guide();
     const sync = () => {
       const q = p.q;
       t.cameraEnabled = q.camera;
@@ -61,6 +74,7 @@ export default function ControlDeck({
     t.navigate = (step) => p.navigate(step);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("guide", guide);
       unsub();
     };
   }, [p, t]);
@@ -77,6 +91,7 @@ export default function ControlDeck({
       )
         return;
       const k = e.key.toLowerCase();
+      if (panel === "Guide" && k !== "escape") return;
       if (k === "escape") open("");
       else if (k === "b" || k === "q" || k === "e")
         open(k === "b" ? "Library" : k === "q" ? "Queue" : "Engineering");
@@ -102,7 +117,13 @@ export default function ControlDeck({
       clearInterval(timer);
       window.removeEventListener("keydown", keys);
     };
-  }, [d, p]);
+  }, [d, p, panel]);
+  function begin(camera: boolean) {
+    p.store.setState({ camera, enabled: true });
+    if (d && !!t.camera !== camera) retry();
+    open("");
+    if (!d?.playing) p.play();
+  }
   const track = p.find(q.current),
     pos = d?.position() || 0,
     duration = d?.duration || track?.duration || 0;
@@ -319,7 +340,43 @@ export default function ControlDeck({
             <h2>{panel === "Engineering" ? "ENGINE" : panel.toUpperCase()}</h2>
             <button onClick={() => open("")}>Close ×</button>
           </div>
-          {panel === "Engineering" ? (
+          {panel === "Guide" ? (
+            <div className="intro">
+              <p>01 / MIX IN YOUR BROWSER</p>
+              <h3>
+                Four stems.
+                <br />
+                Two hands.
+              </h3>
+              <p>
+                Start with three original electronic tracks. Drag a fader, press
+                M to mute a stem or S to solo it. Use the arrows beside Play to
+                crossfade.
+              </p>
+              <div className="poses">
+                <b>LEFT HAND</b>
+                <b>RIGHT HAND</b>
+                <span>Pinch · Solo vocals</span>
+                <span>Palm ↕ Bass</span>
+                <span>Fist · Cut drums</span>
+                <span>Tilt · Reverb</span>
+                <span>Palm ↕ Filter</span>
+                <span>Thumb up · Reset</span>
+                <span>Peace · Loop</span>
+                <span>Swipes · Settings</span>
+              </div>
+              <button className="primary" onClick={() => begin(false)}>
+                ▶ Play without camera
+              </button>
+              <button onClick={() => begin(true)}>
+                Start with hand tracking ↗
+              </button>
+              <p>
+                Camera frames stay on this device. If access is denied, the
+                mixer still works. Reopen this guide from How to play.
+              </p>
+            </div>
+          ) : panel === "Engineering" ? (
             <Engineering t={t} d={d} />
           ) : panel === "Settings" ? (
             <>
@@ -378,7 +435,7 @@ export default function ControlDeck({
                 >
                   <option>Auto</option>
                   <option>Heuristic</option>
-                  <option>ONNX</option>
+                  {!standalone && <option>ONNX</option>}
                 </select>{" "}
                 · {t.mode} active
               </label>
@@ -435,7 +492,7 @@ export default function ControlDeck({
               <button
                 onClick={() =>
                   p.store.setState({
-                    camera: true,
+                    camera: !standalone,
                     device: "",
                     confidence: 0.6,
                     model: "Auto",

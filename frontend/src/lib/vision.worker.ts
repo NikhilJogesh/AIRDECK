@@ -1,15 +1,19 @@
+import { standalone, basePath } from "../lib/mode";
 import { HandLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
-import { classifier, normalize, heuristic } from "./onnxClassifier";
+import { classifier } from "./loadModel";
+import { normalize, heuristic } from "./onnxClassifier";
 async function init() {
   const vision = await FilesetResolver.forVisionTasks(
-    location.origin + "/vision",
+    location.origin + basePath + "/vision",
   );
   const tracker = await HandLandmarker.createFromOptions(vision, {
-    baseOptions: { modelAssetPath: location.origin + "/models/hand.task" },
+    baseOptions: {
+      modelAssetPath: location.origin + basePath + "/models/hand.task",
+    },
     runningMode: "VIDEO",
     numHands: 2,
   });
-  let predict = await classifier();
+  let predict = standalone ? null : await classifier();
   if (predict)
     try {
       await predict(Array(63).fill(0));

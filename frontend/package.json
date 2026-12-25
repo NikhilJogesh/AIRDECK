@@ -8,7 +8,8 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "postinstall": "mkdir -p public/vision && cp node_modules/@mediapipe/tasks-vision/wasm/vision* node_modules/onnxruntime-web/dist/ort-wasm*.wasm node_modules/onnxruntime-web/dist/ort-wasm*.mjs public/vision/"
+    "postinstall": "mkdir -p public/vision && cp node_modules/@mediapipe/tasks-vision/wasm/vision* node_modules/onnxruntime-web/dist/ort-wasm*.wasm node_modules/onnxruntime-web/dist/ort-wasm*.mjs public/vision/",
+    "build:demo": "node scripts/demo.mjs"
   },
   "keywords": [],
   "author": "",

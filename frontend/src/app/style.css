@@ -629,3 +629,124 @@ main.flex {
     z-index: 9;
   }
 }
+.guideButton {
+  color: var(--paper);
+  background: black;
+  border: 1px solid var(--paper);
+  text-transform: uppercase;
+}
+.intro {
+  margin: auto 0;
+  display: grid;
+  gap: clamp(12px, 2.5vh, 32px);
+  max-width: 54ch;
+}
+.intro h3 {
+  font: 400 clamp(44px, min(6.4vw, 10vh), 120px)/0.94 var(--display);
+  letter-spacing: -0.045em;
+}
+.intro p {
+  line-height: 1.5;
+}
+.poses {
+  padding: 1.2em;
+  background: var(--paper);
+  border: 1px solid;
+  border-radius: 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7em;
+}
+.intro button {
+  font-size: 1.15em;
+  min-height: 52px;
+}
+@media (max-width: 850px) {
+  .intro {
+    font-size: 14px;
+  }
+  .intro h3 {
+    font-size: clamp(45px, 12vw, 70px);
+  }
+  .performance .panel {
+    padding: 16px;
+  }
+  .performance nav {
+    gap: 4px;
+  }
+  .performance nav button {
+    font-size: 11px;
+  }
+  .performance .strip button {
+    min-width: 33px;
+  }
+  .poses {
+    font-size: 12px;
+  }
+  .footer {
+    font-size: 11px;
+  }
+  .performance .panel h2 {
+    font-size: 42px;
+  }
+}
+.intro {
+  max-width: 100%;
+  width: 100%;
+  gap: clamp(10px, 1.75vh, 24px);
+}
+.intro h3 {
+  font-size: clamp(42px, min(6.1vw, 9.5vh), 106px);
+  letter-spacing: -0.05em;
+}
+@media (min-width: 851px) and (max-height: 810px) {
+  .performance .panel {
+    padding-block: 2vh;
+    font-size: clamp(12px, 1.6vh, 14px);
+  }
+  .intro {
+    gap: 1.5vh;
+  }
+  .intro button {
+    min-height: 44px;
+  }
+  .poses {
+    gap: 0.45em;
+  }
+}
+@media (max-width: 850px) {
+  .intro h3 {
+    font-size: min(13vw, 8vh);
+  }
+  .performance .panel {
+    height: 100dvh;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .poses {
+    gap: 0.6em;
+    padding: 1em;
+  }
+  .performance .strip button {
+    min-width: min(37px, 9vw);
+  }
+}
+@media (max-width: 420px) {
+  .performance .row {
+    gap: 3px;
+  }
+  .performance nav button {
+    padding-inline: 0.5em;
+  }
+  .performance .primary {
+    font-size: 12px;
+  }
+  .performance .strip button {
+    min-width: 8vw;
+  }
+  .performance .fx label {
+    width: 22%;
+  }
+  .performance aside .gesture {
+    font-size: 11px;
+  }
+}

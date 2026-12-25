@@ -1,3 +1,4 @@
+import { standalone, basePath } from "../lib/mode";
 import { useEffect, useRef } from "react";
 import type { Tracker } from "../lib/handTracker";
 export default function WebcamStage({
@@ -107,9 +108,18 @@ export default function WebcamStage({
       ))}
       <div className="footer">
         <span>✳ &nbsp; GESTURE MIXER</span>
-        <a href={tracker.sample ? "/" : "/collect"}>
-          {tracker.sample ? "BACK TO DECK" : "COLLECT DATA"} ↗
-        </a>
+        {standalone ? (
+          <button
+            className="guideButton"
+            onClick={() => window.dispatchEvent(new Event("guide"))}
+          >
+            How to play ↗
+          </button>
+        ) : (
+          <a href={tracker.sample ? "/" : "/collect"}>
+            {tracker.sample ? "BACK TO DECK" : "COLLECT DATA"} ↗
+          </a>
+        )}
       </div>
     </section>
   );

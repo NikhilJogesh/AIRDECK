@@ -18,20 +18,36 @@ export function bounds(
   }
   return null;
 }
-function synth(ctx: AudioContext) {
+function synth(ctx: AudioContext, preset = 0, bpm = 120, beats = 32) {
   const sr = 44100;
-  const buffers = stems.map(() => ctx.createBuffer(1, 16 * sr, sr));
+  const buffers = stems.map(() =>
+    ctx.createBuffer(1, Math.round(((beats * 60) / bpm) * sr), sr),
+  );
   const [pad, drums, bass, lead] = buffers.map((b) => b.getChannelData(0));
   const wave = (hz: number, t: number) => Math.sin(2 * Math.PI * hz * t);
   for (let i = 0; i < pad.length; i++) {
-    const t = i / sr,
+    const t = ((i / sr) * bpm) / 120,
       k = t % 0.5,
       h = t % 0.25,
       b = t % 2,
-      f = [55, 43.654, 65.406, 49][Math.floor(t / 2) % 4];
+      f =
+        ([
+          [55, 43.654, 65.406, 49],
+          [48.999, 58.27, 43.654, 51.913],
+          [41.203, 61.735, 55, 65.406],
+        ][preset][Math.floor(t / 2) % 4] *
+          120) /
+        bpm;
+    const phrase = [
+      [8, 12, 16, 12, 9, 8, 6, 12],
+      [12, 0, 15, 0, 8, 0, 9, 0],
+      [8, 16, 0, 9, 12, 0, 16, 6],
+    ][preset];
     const noise = Math.random() * 2 - 1;
     drums[i] =
-      0.54 * wave(48, k + 0.22 * (1 - Math.exp(-30 * k))) * Math.exp(-10 * k) +
+      (preset === 1 && t % 1 >= 0.5 ? 0 : 0.54) *
+        wave(48, k + 0.22 * (1 - Math.exp(-30 * k))) *
+        Math.exp(-10 * k) +
       noise *
         (0.14 * Math.exp(-75 * h) +
           (t % 1 >= 0.5 ? 0.31 * Math.exp(-21 * k) : 0));
@@ -46,7 +62,7 @@ function synth(ctx: AudioContext) {
       Math.sin((Math.PI * b) / 2);
     lead[i] =
       0.14 *
-      wave(f * [8, 12, 16, 12, 9, 8, 6, 12][Math.floor(b * 4)], h) *
+      wave(f * phrase[Math.floor(b * 4)], h) *
       Math.min(1, h * 250) *
       Math.exp(-14 * h);
   }
@@ -126,6 +142,13 @@ export class Deck {
     master.connect(this.master).connect(c.destination);
     this.wet.gain.value = 0;
     this.filter.frequency.value = 20000;
+  }
+  async preset(index: number, bpm: number) {
+    return {
+      data: synth(this.ctx, index, bpm, 64),
+      meta: { bpm },
+      name: "Studio",
+    };
   }
   async prepare(base = "/demo-tracks", meta?: Meta) {
     let data: AudioBuffer[],

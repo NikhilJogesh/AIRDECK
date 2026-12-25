@@ -1,7 +1,10 @@
+import { standalone, basePath } from "../lib/mode";
 import { createStore } from "zustand/vanilla";
 import { persist } from "zustand/middleware";
 import type { Deck } from "./audioEngine";
-export const api = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+export const api = standalone
+  ? ""
+  : process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 export type Track = {
   id: string;
   title: string;
@@ -14,6 +17,7 @@ export type Track = {
   error?: string;
 };
 export async function request(path: string, opts?: RequestInit) {
+  if (standalone) throw Error("Local library is disabled in demo mode");
   const r = await fetch(api + "/api/" + path, opts);
   if (!r.ok)
     throw Error(
@@ -31,16 +35,23 @@ export const demo: Track = {
   beats: [],
   stems: {},
 };
+const collection = ["Pulse 01", "Slow Orbit", "Relay"].map((title, i) => ({
+  ...demo,
+  title,
+  id: ["demo", "orbit", "relay"][i],
+  bpm: [120, 96, 132][i],
+  duration: (64 * 60) / [120, 96, 132][i],
+}));
 export const defaults = {
   current: "demo",
   history: [] as string[],
-  up: [] as string[],
-  repeat: "off",
+  up: standalone ? ["orbit", "relay"] : ([] as string[]),
+  repeat: standalone ? "queue" : "off",
   fade: 4,
   swipe: false,
   enabled: true,
   motion: true,
-  camera: true,
+  camera: !standalone,
   device: "",
   confidence: 0.6,
   model: "Auto",
@@ -50,7 +61,7 @@ export const defaults = {
 export function makeStore() {
   return createStore(
     persist(() => ({ ...defaults }), {
-      name: "airdeck-queue-v2",
+      name: standalone ? "airdeck-public-v1" : "airdeck-queue-v2",
       skipHydration: true,
     }),
   );
@@ -58,7 +69,7 @@ export function makeStore() {
 type Prepared = Awaited<ReturnType<Deck["prepare"]>>;
 export class Player {
   store = makeStore();
-  tracks = [demo];
+  tracks = standalone ? collection : [demo];
   error = "";
   message = "";
   loading = "";
@@ -86,6 +97,7 @@ export class Player {
     );
   }
   async refresh() {
+    if (standalone) return;
     try {
       const tracks: Track[] = await request("tracks");
       this.tracks = [demo, ...tracks];
@@ -111,7 +123,9 @@ export class Player {
               ]),
             ),
           };
-    const promise = this.audio().prepare(undefined, meta);
+    const promise = standalone
+      ? this.audio().preset(collection.indexOf(t), t.bpm)
+      : this.audio().prepare(undefined, meta);
     this.pending = { id, promise };
     return promise;
   }
@@ -161,7 +175,19 @@ export class Player {
         up: future,
       });
       this.peaks = [];
-      if (id !== "demo")
+      if (standalone) {
+        const samples = item.data.map((b) => b.getChannelData(0));
+        this.peaks = Array.from({ length: 256 }, (_, j) => {
+          let v = 0;
+          for (let i = 0; i < 64; i++)
+            for (const a of samples)
+              v = Math.max(
+                v,
+                Math.abs(a[Math.floor((a.length * (j + i / 64)) / 256)]),
+              );
+          return v;
+        });
+      } else if (id !== "demo")
         request("tracks/" + id + "/waveform")
           .then((a) => {
             if (n === this.serial) this.peaks = a;

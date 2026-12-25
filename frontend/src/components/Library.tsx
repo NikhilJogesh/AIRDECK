@@ -1,3 +1,4 @@
+import { standalone, basePath } from "../lib/mode";
 import { useState } from "react";
 import { Player, request, type Track } from "../lib/queue";
 export function clock(s: number) {
@@ -72,7 +73,7 @@ export default function Library({
             Retry
           </button>
         )}
-        {t.id !== "demo" && (
+        {!standalone && t.id !== "demo" && (
           <>
             <button
               onClick={() => {
@@ -190,26 +191,28 @@ export default function Library({
     );
   return (
     <>
-      <label
-        className="drop"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          void upload(Array.from(e.dataTransfer.files));
-        }}
-      >
-        ↑ Add or drop MP3 / WAV files
-        <input
-          hidden
-          multiple
-          type="file"
-          accept=".mp3,.wav"
-          onChange={(e) => {
-            void upload(Array.from(e.target.files || []));
-            e.target.value = "";
+      {!standalone && (
+        <label
+          className="drop"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            void upload(Array.from(e.dataTransfer.files));
           }}
-        />
-      </label>
+        >
+          ↑ Add or drop MP3 / WAV files
+          <input
+            hidden
+            multiple
+            type="file"
+            accept=".mp3,.wav"
+            onChange={(e) => {
+              void upload(Array.from(e.target.files || []));
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
       <div className="row">
         <input
           placeholder="Search title or artist"
@@ -223,9 +226,11 @@ export default function Library({
         </select>
       </div>
       <p>
-        {p.online
-          ? (p.bytes / 1048576).toFixed(1) + " MB local"
-          : "Server offline · demo available"}{" "}
+        {standalone
+          ? "Three original synth tracks · generated on your device"
+          : p.online
+            ? (p.bytes / 1048576).toFixed(1) + " MB local"
+            : "Server offline · demo available"}{" "}
         {p.message}
       </p>
       {tracks.map((t) => (

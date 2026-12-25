@@ -16,3 +16,4 @@ ml/datasets/
 
 ml/metrics.json
 ml/confusion_matrix.png
+frontend/.demo-build/

@@ -1,6 +1,74 @@
-# AIRDECK V2
+# AIRDECK
 
-[Specification and release roadmap](docs/AIRDECK-V2.md#14-implementation-roadmap) · Local development build. Physical gesture evaluation and the multi-track endurance run are pending.
+**A four-channel DJ mixer you can play with your hands.** Pinch to isolate a vocal line, close your fist to cut the drums, or sweep an open palm to change the filter. A camera is optional.
+
+[**Play the live demo**](https://nikhiljogesh.github.io/airdeck-demo/) · [Engineering view](https://nikhiljogesh.github.io/airdeck-demo/engineering/) · [Release roadmap](docs/AIRDECK-V2.md#14-implementation-roadmap)
+
+![AIRDECK playing Pulse 01 with four stem faders, level meters, beat timeline and gesture telemetry](docs/mixer.png)
+
+## Try a mix in 30 seconds
+
+1. Choose **Play without camera** to start *Pulse 01*. Lower the drums, then press **S** under Bass to isolate the bass line. Press **S** again to restore the mix.
+2. Press **Shift + →** to crossfade into *Slow Orbit*. Open **Library** to queue *Relay* or change the order in **Queue**.
+3. Choose **How to play → Start with hand tracking**. Hold your left hand open and move it vertically. Press **E** to inspect tracking latency and the raw and smoothed signals.
+
+The public demo runs in a modern browser over HTTPS. Give camera permission only if you want gestures. All audio is generated on your device. The demo uses a synthesized pad for the vocal channel and does not send webcam frames to a server.
+
+## Two ways to run AIRDECK
+
+| Capability | [Public demo](https://nikhiljogesh.github.io/airdeck-demo/) | Local app |
+|---|---|---|
+| Playback | Three original synthesized tracks | Synth demo, pre-split stems and uploads |
+| Mixing | Faders, mute, solo, loops, FX and crossfade | Same controls |
+| Gesture recognition | MediaPipe landmarks and geometric rules | Geometry or a locally trained ONNX model |
+| Music library | Built-in tracks and browser queue | Persistent SQLite library and Demucs separation |
+| Gesture collection | Disabled | Session-aware IndexedDB collector and CSV export |
+
+## System design
+
+```mermaid
+flowchart LR
+    Camera --> Vision["MediaPipe worker"]
+    Vision --> Poses["63 features · geometry or ONNX"]
+    Poses --> Controls["Pose stability + One-Euro smoothing"]
+    Controls --> Mixer
+    Synth["Browser synthesizer"] --> Decks["Current and incoming stems"]
+    Decks --> Mixer["Web Audio mixer"]
+    Mixer --> FX["Filter · reverb · master · limiter"]
+    FX --> Output
+    Mixer --> Canvas["Level meters and ribbons"]
+    subgraph Local["Optional local service"]
+        Upload --> API["FastAPI + SQLite"]
+        API --> DSP["Demucs + librosa"]
+    end
+    DSP --> Decks
+```
+
+The vision worker processes one frame at a time so slow inference cannot accumulate a queue of stale gestures. Audio sources share a clock. Track transitions use equal-power gain curves. The engineering panel reports render and vision rates separately. Camera-to-speaker response time requires a physical measurement.
+
+## Gesture guide
+
+| Left hand | Right hand |
+|---|---|
+| Pinch and hold to duck the other channels to 15% | Raise or lower an open palm for 0–150% bass gain |
+| Make a fist to mute drums | Tilt an open hand to adjust reverb |
+| Move an open palm vertically for a filter sweep | Give a thumbs up to reset the mix |
+| Show a peace sign to toggle a one-bar loop | Enable swipes in Settings for song navigation |
+
+## Build the standalone demo
+
+With Node.js 22+ and npm, run the following from the repository root.
+
+```sh
+cd frontend
+npm ci
+npm run build:demo
+python3 -m http.server 4173 --bind 127.0.0.1 --directory .demo-build/preview
+```
+
+Open [the local static preview](http://127.0.0.1:4173/airdeck-demo/). The build stages only the required frontend and vision assets. Publish the contents of `.demo-build/out/`, including `.nojekyll`, at `/airdeck-demo/`. Set `DEMO_PATH=""` to target a domain root. The [deployment repository](https://github.com/NikhilJogesh/airdeck-demo) contains the compiled site.
+
+For browser smoke tests, run `npx playwright install chromium` and `node tests/demo.mjs` from another frontend terminal. Pass the live URL as the first argument to test a deployment.
 
 ## Local deck
 
@@ -76,3 +144,12 @@ npm start
 From a second frontend terminal run `npx playwright install chromium`, then `node tests/browser.mjs`. To validate a local ONNX file in the browser worker run `node tests/runtime.mjs public/models/gesture_model.onnx`. Tests use isolated fixtures, including a silent WAV for browser transitions. The Python smoke test uses temporary data and real Demucs weights. Synthetic scores are not evidence of gesture accuracy.
 
 Before release, use five authorized tracks and a physical camera for a 30-minute set. Check skips, missed gestures, sync, memory, frame rate and end-to-end latency against the specification. Delay, echo, three-band EQ, WAV recording and expanded multi-user evaluation are deferred.
+
+
+## Project status
+
+The public build uses heuristic pose detection. A custom model needs independent recorded sessions before its accuracy can be reported. The roadmap lists performance targets and deferred features. Automated browser tests use simulated cameras and cannot establish real-world tracking accuracy.
+
+## Credits
+
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) provides hand landmarks. [Demucs](https://github.com/facebookresearch/demucs) separates uploaded audio locally. [librosa](https://librosa.org/) estimates the beat grid. [ONNX Runtime Web](https://onnxruntime.ai/) runs optional local classifiers. Use music you own or have permission to process.
